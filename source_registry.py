@@ -17,6 +17,7 @@ SOURCES = [
     ('boost',           'BOOST',                                                                       'World Bank',       'https://www.worldbank.org/en/programs/boost-portal/country-data'),
     ('imf_weo',         'World Economic Outlook — General Government',                                 'IMF',              'https://www.imf.org/en/Publications/WEO'),
     ('imf_gfs',         'Government Finance Statistics (Statement of Operations) — Budgetary Central Government', 'IMF',    'https://data.imf.org/en/datasets/IMF.STA:GFS_SOO'),
+    ('imf_weo_cpi',     'World Economic Outlook — Consumer prices, index (PCPI)',                      'IMF',              'https://data.imf.org/en/datasets/IMF.RES:WEO'),
     ('togo_dgb',        'Budget Execution Report',                                                     'Togo DGB',         None),
     ('world_bank_pip',  'Poverty and Inequality Platform',                                             'World Bank',       'https://data360.worldbank.org/en/dataset/WB_PIP'),
     ('pip_spid',        'PIP — Subnational Poverty (SPID)',                                             'World Bank',       'https://pipmaps.worldbank.org/en/data/datatopics/poverty-portal/home'),

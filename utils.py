@@ -6,6 +6,7 @@
 # Notebooks should go through read_table / write_table / versioned_dataframe and never
 # call spark or dbutils directly, so the same notebook works in all of them.
 import os
+import re
 import time
 import requests
 from requests.adapters import HTTPAdapter
@@ -243,6 +244,68 @@ def uis_fetch(series_to_col_name, extra_col_names_from_country_table=None, how: 
     df = pd.merge(merged_df, country_df, left_on='geoUnit', right_on='country_code', how='inner')[['country_name', 'country_code', 'region', *extra_col_names_from_country_table, 'year', *col_names]]
 
     return df
+
+# COMMAND ----------
+
+# IMF World Economic Outlook through the IMF's SDMX 3.0 API: one request for one indicator,
+# every economy. (public_finance/government_revenue_expenditure.py has its own fetch, for
+# several indicators over the country table's codes in chunks.)
+IMF_WEO_URL = 'https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.RES/WEO/9.0.0'
+# attributes=all + detail=full + an explicit limit: without the limit the API leaves the
+# dimensionGroup attributes (LATEST_ACTUAL_ANNUAL_DATA) out of the response; 10000 is its maximum.
+IMF_WEO_PARAMS = {'format': 'jsondata', 'attributes': 'all', 'detail': 'full', 'limit': 10000}
+
+def imf_weo_fetch(indicator):
+    """Annual WEO `indicator` (e.g. 'PCPI') for every economy: country_code (the IMF's codes:
+    KOS for Kosovo, WBG for West Bank and Gaza), year, value, and latest_actual, the economy's
+    LATEST_ACTUAL_ANNUAL_DATA attribute as the API gives it: "2025", or "FY2024/25" for the
+    economies that report on fiscal years (imf_weo_actual_year and imf_weo_is_fiscal_year read
+    it). Years after it are projections. None when WEO gives none for the economy."""
+    resp = http_get(f'{IMF_WEO_URL}/*.{indicator}.A', params=IMF_WEO_PARAMS)
+    resp.raise_for_status()
+    data = resp.json()['data']
+    structure = data['structures'][0]
+    series_dims = structure['dimensions']['series']
+    country_pos = next(i for i, d in enumerate(series_dims) if d['id'] == 'COUNTRY')
+    countries = [v['id'] for v in series_dims[country_pos]['values']]
+    years = [int(v['value']) for v in structure['dimensions']['observation'][0]['values']]
+    group_attributes = [a['id'] for a in structure.get('attributes', {}).get('dimensionGroup', [])]
+    if 'LATEST_ACTUAL_ANNUAL_DATA' not in group_attributes:
+        raise RuntimeError(f'WEO {indicator}: the response has no LATEST_ACTUAL_ANNUAL_DATA attribute '
+                           f'(it has {group_attributes}), so actual and projected years cannot be told apart')
+    laad_pos = group_attributes.index('LATEST_ACTUAL_ANNUAL_DATA')
+    dataset = data['dataSets'][0]
+    # Keyed like the series, '<country idx>:<indicator idx>::', a blank position meaning
+    # every value of that dimension; each value comes wrapped in a list.
+    latest_actual = {}
+    for key, values in dataset.get('dimensionGroupAttributes', {}).items():
+        country_idx = key.split(':')[country_pos]
+        raw = values[laad_pos] if laad_pos < len(values) else None
+        if isinstance(raw, list):
+            raw = raw[0] if raw else None
+        if country_idx and raw is not None:
+            latest_actual[countries[int(country_idx)]] = raw
+    rows = [(countries[int(key.split(':')[country_pos])], years[int(t)], float(obs[0]))
+            for key, series in dataset.get('series', {}).items()
+            for t, obs in series['observations'].items() if obs[0] is not None]
+    df = pd.DataFrame(rows, columns=['country_code', 'year', 'value'])
+    df['latest_actual'] = df['country_code'].map(latest_actual)
+    return df
+
+_WEO_YEAR = re.compile(r'\s*(FY)?\s*(\d{4})(/\d{2,4})?\s*$', re.IGNORECASE)
+
+def imf_weo_actual_year(latest_actual):
+    """The calendar year a LATEST_ACTUAL_ANNUAL_DATA value names: "2025" -> 2025; a fiscal-year
+    span "FY2024/25" -> 2025, WEO's mapping FY(t-1/t) = CY(t)."""
+    m = _WEO_YEAR.match(str(latest_actual))
+    if not m:
+        raise ValueError(f'unrecognised WEO LATEST_ACTUAL_ANNUAL_DATA {latest_actual!r}')
+    return int(m.group(2)) + (1 if m.group(3) else 0)
+
+def imf_weo_is_fiscal_year(latest_actual):
+    """True for a fiscal-year span such as "FY2024/25": the economy reports on fiscal years."""
+    m = _WEO_YEAR.match(str(latest_actual))
+    return bool(m and m.group(1) and m.group(3))
 
 # COMMAND ----------
 

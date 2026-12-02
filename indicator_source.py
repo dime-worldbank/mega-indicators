@@ -51,6 +51,7 @@ ALL_COUNTRIES = [
     ('edu_private_spending',                'oecd_eag'),
     ('edu_spending',                        'world_bank_icp'),
     ('gdp',                                 'wdi_gdp'),
+    ('consumer_price_index',                'imf_weo_cpi'),
     ('population',                          'wdi_population'),
     ('health_expenditure',                  'who_nha'),
     ('maternal_mortality_ratio',            'who_mmr'),

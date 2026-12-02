@@ -51,7 +51,10 @@ Prod is bound to the existing jobs (no duplicates) and deploys to the team's
 
 To add more indicators, please open a pull request after you've tested your code in Databricks.
 
-- See [consumer_price_index.py](consumer_price_index.py) as a Python example of fetching data from WB API
+- See [gdp.py](gdp.py) for World Bank API series through `utils.py`'s `wbgapi_fetch`, and
+  [consumer_price_index.py](consumer_price_index.py) for IMF World Economic Outlook data through
+  `utils.py`'s `imf_weo_fetch`: one request for every economy, projections dropped by the WEO's
+  latest-actual-year attribute.
 - See [global_data_lab_hdi_extract.py](human_development/global_data_lab_hdi_extract.py) for a source that needs an API token (`GDL_API_TOKEN`: the `DIMEBOOSTKEYVAULT` secret on Databricks, the environment variable of the same name otherwise; get one at [globaldatalab.org](https://globaldatalab.org)).
 - If your source is a single external site (a national stats agency, etc.) rather than a
   well-established API, fetch it through `utils.py`'s `versioned_dataframe`/`fetch_raw`

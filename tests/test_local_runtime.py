@@ -7,7 +7,6 @@ import json
 import re
 import runpy
 import sys
-import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -570,33 +569,87 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     assert (togo.currency_code, togo.currency_name) == ("XOF", "C.F.A. Francs BCEAO")
 
 
-def _wb_indicator_zip(indicator):
-    csv = (
-        '"Data Source","World Development Indicators",\n'
-        '\n'
-        '"Last Updated Date","2025-07-01",\n'
-        '"Country Name","Country Code","Indicator Name","Indicator Code","2020","2021",\n'
-        f'"Togo","TGO","Consumer price index (2010 = 100)","{indicator}","120.5","125.1",\n'
-        f'"Albania","ALB","Consumer price index (2010 = 100)","{indicator}","110.0","",\n'
-    )
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr(f"API_{indicator}_DS2_en_csv_v2_1.csv", csv)
-        zf.writestr(f"Metadata_Indicator_API_{indicator}_DS2_en_csv_v2_1.csv", "x")
-    return buf.getvalue()
+def _weo_pcpi_payload(economies):
+    """An IMF SDMX 3.0 JSON payload for WEO PCPI, in the shape of public_finance/tests/fixtures/
+    weo_sample_payload.json: `economies` maps an IMF country code to (LATEST_ACTUAL_ANNUAL_DATA,
+    {year: index value})."""
+    codes = list(economies)
+    years = sorted({year for _, obs in economies.values() for year in obs})
+    return {"data": {
+        "structures": [{
+            "dimensions": {
+                "series": [{"id": "COUNTRY", "values": [{"id": c} for c in codes]},
+                           {"id": "INDICATOR", "values": [{"id": "PCPI"}]},
+                           {"id": "FREQUENCY", "values": [{"id": "A"}]}],
+                "observation": [{"id": "TIME_PERIOD", "values": [{"value": str(y)} for y in years]}]},
+            "attributes": {"dimensionGroup": [{"id": "KEY_INDICATOR"}, {"id": "LATEST_ACTUAL_ANNUAL_DATA"}, {"id": "BASE_YEAR"}]}}],
+        "dataSets": [{
+            "series": {f"{i}:0:0": {"observations": {str(years.index(y)): [str(v)] for y, v in obs.items()}}
+                       for i, (_, obs) in enumerate(economies.values())},
+            "dimensionGroupAttributes": {f"{i}:0::": [None, [laad], None] for i, (laad, _) in enumerate(economies.values())}}]}}
+
+
+@pytest.mark.parametrize("raw, year, fiscal", [("2025", 2025, False), ("FY2024/25", 2025, True), ("fy1999/00", 2000, True)])
+def test_imf_weo_latest_actual_parsing(data_root, raw, year, fiscal):
+    ns = load_shared()
+    assert ns["imf_weo_actual_year"](raw) == year and ns["imf_weo_is_fiscal_year"](raw) is fiscal
+
+
+def test_imf_weo_actual_year_rejects_an_unknown_format(data_root):
+    with pytest.raises(ValueError, match="Other"):
+        load_shared()["imf_weo_actual_year"]("Other")
+
+
+def test_imf_weo_fetch_requires_the_latest_actual_attribute(data_root, monkeypatch):
+    """Without it every projection would pass as data, so the fetch fails instead."""
+    payload = _weo_pcpi_payload({"TGO": ("2025", {2024: 1.0})})
+    payload["data"]["structures"][0]["attributes"]["dimensionGroup"] = [{"id": "KEY_INDICATOR"}]
+    stub_http(monkeypatch, lambda url, **kw: FakeResponse(json.dumps(payload)))
+    with pytest.raises(RuntimeError, match="LATEST_ACTUAL_ANNUAL_DATA"):
+        load_shared()["imf_weo_fetch"]("PCPI")
 
 
 def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
-    stub_http(monkeypatch, lambda url, **kw: FakeResponse(_wb_indicator_zip("FP.CPI.TOTL")))
+    """IMF WEO PCPI for every economy in one request: projections (years after the economy's
+    latest actual year) dropped, each series rebased to 2010 = 100 or to its first year,
+    fiscal-year reporters flagged, IMF codes mapped to the World Bank's, and only the
+    country table's countries kept."""
+    ns = load_shared()
+    ns["write_table"](pd.DataFrame({
+        "country_name": ["Togo", "Pakistan", "Yemen, Rep.", "Kosovo", "World"],
+        "country_code": ["TGO", "PAK", "YEM", "XKX", "WLD"],
+        "is_aggregate": [False, False, False, False, True],
+    }), "country")
+    payload = _weo_pcpi_payload({
+        "TGO": ("2025", {2009: 76.0, 2010: 80.0, 2011: 84.0, 2025: 120.0, 2026: 126.0, 2027: 130.0}),
+        "PAK": ("FY2025/26", {2010: 50.0, 2026: 150.0, 2027: 160.0}),  # fiscal years: FY2025/26 is "2026", and actual
+        "YEM": ("2025", {2014: 100.0, 2015: 122.0, 2025: 1609.4, 2026: 1689.9}),  # starts after 2010
+        "KOS": ("2025", {2010: 90.0, 2025: 135.0}),  # the IMF's code for Kosovo (XKX)
+        "TWN": ("2025", {2010: 100.0, 2025: 110.0}),  # not in the country table
+    })
+    calls = []
 
+    def fake(url, **kwargs):
+        calls.append((url, kwargs.get("params", {})))
+        return FakeResponse(json.dumps(payload))
+
+    stub_http(monkeypatch, fake)
     run_notebook(REPO / "consumer_price_index.py")
 
+    assert len(calls) == 1 and "IMF.RES/WEO" in calls[0][0] and calls[0][0].endswith("*.PCPI.A")
+    assert calls[0][1]["detail"] == "full" and 0 < calls[0][1]["limit"] <= 10000  # the API's page-size ceiling
     out = pd.read_csv(data_root / "prd_mega" / "indicator" / "consumer_price_index.csv")
-    assert list(out.columns) == ["country_name", "country_code", "year", "cpi"]
-    togo = out[out.country_code == "TGO"].set_index("year")["cpi"]
-    assert togo[2020] == 120.5 and togo[2021] == 125.1
-    assert pd.isna(out[(out.country_code == "ALB") & (out.year == 2021)]["cpi"].iloc[0])
-
+    assert list(out.columns) == ["country_name", "country_code", "year", "cpi", "base_year", "is_fiscal_year"]
+    assert sorted(out.country_code.unique()) == ["PAK", "TGO", "XKX", "YEM"]
+    by = {code: rows.set_index("year") for code, rows in out.groupby("country_code")}
+    assert by["TGO"].index.tolist() == [2009, 2010, 2011, 2025]  # 2026 and 2027 are projections
+    assert by["TGO"].cpi.round(6).tolist() == [95.0, 100.0, 105.0, 150.0]  # 80 in 2010 rebased to 100
+    assert by["TGO"].base_year.unique().tolist() == [2010] and not by["TGO"].is_fiscal_year.any()
+    assert by["PAK"].index.tolist() == [2010, 2026] and by["PAK"].cpi.round(6).tolist() == [100.0, 300.0]
+    assert by["PAK"].is_fiscal_year.all()
+    assert by["YEM"].index.tolist() == [2014, 2015, 2025] and by["YEM"].base_year.unique().tolist() == [2014]
+    assert by["YEM"].cpi.round(6).tolist() == [100.0, 122.0, 1609.4]  # no 2010: its first year is the base, values unchanged
+    assert by["XKX"].cpi.round(6).tolist() == [100.0, 150.0] and out[out.country_code == "XKX"].country_name.iloc[0] == "Kosovo"
 
 def test_gdp_then_edu_private_spending_notebooks_chain_locally(data_root, monkeypatch):
     """gdp.py (wbgapi + country) writes gdp.csv; education_private_spending.py then
