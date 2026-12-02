@@ -49,6 +49,12 @@ COL_NAMES = [
 ]
 countries = df.reset_index().rename(columns=COL_NAME_MAP)[COL_NAMES]
 
+# Countries the pipeline spells differently from the World Bank API. Every indicator takes
+# its country_name from this table and the dashboard filters them by BOOST's country names,
+# so the spelling here must be BOOST's: Yemen, not the API's "Yemen, Rep.".
+COUNTRY_NAME_OVERRIDES = {'YEM': 'Yemen'}
+countries['country_name'] = countries['country_code'].map(COUNTRY_NAME_OVERRIDES).fillna(countries['country_name'])
+
 # COMMAND ----------
 
 # add display_lat, display_lon and zoom to the coutnries table

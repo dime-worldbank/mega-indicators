@@ -537,9 +537,9 @@ def test_admin_boundaries_notebook_runs_locally(data_root):
 
 def _wb_economies():
     return pd.DataFrame({
-        "name": ["Togo", "World"], "aggregate": [False, True], "longitude": [1.2255, None], "latitude": [6.1228, None],
-        "region": ["SSF", "NA"], "adminregion": ["SSA", ""], "lendingType": ["IDX", ""], "incomeLevel": ["LMC", "NA"], "capitalCity": ["Lome", ""],
-    }, index=pd.Index(["TGO", "WLD"], name="id"))
+        "name": ["Togo", "Yemen, Rep.", "World"], "aggregate": [False, False, True], "longitude": [1.2255, 44.2075, None], "latitude": [6.1228, 15.352, None],
+        "region": ["SSF", "MEA", "NA"], "adminregion": ["SSA", "MNA", ""], "lendingType": ["IDX", "IDX", ""], "incomeLevel": ["LMC", "LIC", "NA"], "capitalCity": ["Lome", "Sana'a", ""],
+    }, index=pd.Index(["TGO", "YEM", "WLD"], name="id"))
 
 
 def test_country_notebook_runs_locally(data_root, monkeypatch):
@@ -558,6 +558,7 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     assert (togo.country_name, togo.country_code_iso2, togo.income_level, togo.zoom, togo.country_code_iso3) == ("Togo", "TG", "LMC", 5.0, "TGO")
     assert (togo.display_lon, togo.display_lat) == (1.0, 0.5)  # centroid of two unit squares side by side
     assert (togo.currency_code, togo.currency_name) == ("XOF", "C.F.A. Francs BCEAO")
+    assert country.set_index("country_code").loc["YEM"].country_name == "Yemen"  # BOOST's spelling, not the API's "Yemen, Rep."
     world = country.set_index("country_code").loc["WLD"]
     assert world.is_aggregate == True and pd.isna(world.display_lon) and pd.isna(world.currency_code)  # noqa: E712
 
@@ -616,7 +617,7 @@ def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
     country table's countries kept."""
     ns = load_shared()
     ns["write_table"](pd.DataFrame({
-        "country_name": ["Togo", "Pakistan", "Yemen, Rep.", "Kosovo", "World"],
+        "country_name": ["Togo", "Pakistan", "Yemen", "Kosovo", "World"],
         "country_code": ["TGO", "PAK", "YEM", "XKX", "WLD"],
         "is_aggregate": [False, False, False, False, True],
     }), "country")
@@ -649,6 +650,7 @@ def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
     assert by["PAK"].is_fiscal_year.all()
     assert by["YEM"].index.tolist() == [2014, 2015, 2025] and by["YEM"].base_year.unique().tolist() == [2014]
     assert by["YEM"].cpi.round(6).tolist() == [100.0, 122.0, 1609.4]  # no 2010: its first year is the base, values unchanged
+    assert by["YEM"].country_name.unique().tolist() == ["Yemen"]  # the country table's spelling (BOOST's), not the IMF's
     assert by["XKX"].cpi.round(6).tolist() == [100.0, 150.0] and out[out.country_code == "XKX"].country_name.iloc[0] == "Kosovo"
 
 def test_gdp_then_edu_private_spending_notebooks_chain_locally(data_root, monkeypatch):
