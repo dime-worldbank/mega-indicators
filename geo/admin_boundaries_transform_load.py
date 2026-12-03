@@ -200,9 +200,13 @@ def geojson_frame(path):
 
 bronze = geojson_frame(ADMIN1_GEOJSON)
 bronze = bronze.rename(columns={"WB_REGION": "region_code", "ISO_A2": "C", "NAM_0": "country_name", "NAM_1": "admin1_region_raw", "ISO_A3": "country_code"})
-# different country name for Democratic republic of Congo
-#TODO adjust the BOOST data to match the World Bank data instead of the other way around
-bronze['country_name'] = bronze['country_name'].replace('Democratic Republic of Congo', 'Congo, Dem. Rep.')
+# The file spells countries in the World Bank's long form (Democratic Republic of Congo,
+# Republic of Yemen) where the pipeline uses the country table's spelling; country.py joins
+# these boundaries to that table by country_name. Keyed by ISO3 so the rename does not depend
+# on the file's wording. (TODO for DRC: adjust the BOOST data to match the World Bank data
+# instead of the other way around.)
+COUNTRY_NAME_BY_CODE = {'COD': 'Congo, Dem. Rep.', 'YEM': 'Yemen'}
+bronze['country_name'] = bronze['country_code'].map(COUNTRY_NAME_BY_CODE).fillna(bronze['country_name'])
 bronze['admin1_region'] = [correct_admin1_names.get((code, raw), raw) for code, raw in zip(bronze['country_code'], bronze['admin1_region_raw'])]
 print(f"Number of ENTRIES: {len(bronze)}")
 write_table(bronze, 'admin1_boundaries_bronze')

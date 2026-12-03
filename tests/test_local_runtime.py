@@ -443,17 +443,18 @@ def _excel(sheets):
 
 def test_subnational_poverty_notebooks_run_locally(data_root, monkeypatch):
     """SPID + GSAP stubs through both notebooks: GSAP's lineup year replaces SPID's, the poverty
-    line follows the income group, a COL region is initcap'ed and an explicit fix wins."""
+    line follows the income group, a COL region is initcap'ed and an explicit fix wins, and
+    Yemen's rows carry the country table's "Yemen" (region names as the sources spell them)."""
     spid = _excel({"Data": pd.DataFrame({
-        "code": ["TGO", "TGO", "ALB", "COL", "COL"], "sample": ["Maritime", "Maritime", "Tirane", "Guajira", "NARINO"],
-        "year": [2018, 2024, 2024, 2024, 2024], "survname": ["EHCVM", "EHCVM", "SILC", "GEIH", "GEIH"],
-        "poor300": [0.4, 0.3, 0.01, 0.1, 0.2], "poor420": [0.6, 0.5, 0.05, 0.2, 0.3], "poor830": [0.9, 0.8, 0.3, 0.5, 0.6],
-        "data_group": ["ALL"] * 5,
+        "code": ["TGO", "TGO", "ALB", "COL", "COL", "YEM"], "sample": ["Maritime", "Maritime", "Tirane", "Guajira", "NARINO", "Amanat Al Asimah"],
+        "year": [2018, 2024, 2024, 2024, 2024, 2014], "survname": ["EHCVM", "EHCVM", "SILC", "GEIH", "GEIH", "HBS"],
+        "poor300": [0.4, 0.3, 0.01, 0.1, 0.2, 0.08], "poor420": [0.6, 0.5, 0.05, 0.2, 0.3, 0.19], "poor830": [0.9, 0.8, 0.3, 0.5, 0.6, 0.6],
+        "data_group": ["ALL"] * 6,
     })})
     gsap = _excel({"Metadata": pd.DataFrame({"note": ["x"]}), "Data": pd.DataFrame({
-        "code": ["TGO", "ALB", "COL", "COL"], "sample": ["Maritime", "Tirane", "Guajira", "NARINO"], "lineupyear": [2024] * 4,
-        "survname": ["EHCVM", "SILC", "GEIH", "GEIH"], "poor300_ln": [0.31, 0.011, 0.11, 0.21],
-        "poor420_ln": [0.51, 0.051, 0.21, 0.31], "poor830_ln": [0.81, 0.31, 0.51, 0.61],
+        "code": ["TGO", "ALB", "COL", "COL", "YEM"], "sample": ["Maritime", "Tirane", "Guajira", "NARINO", "Amanat Al Asimah"], "lineupyear": [2024] * 5,
+        "survname": ["EHCVM", "SILC", "GEIH", "GEIH", "HBS"], "poor300_ln": [0.31, 0.011, 0.11, 0.21, 0.33],
+        "poor420_ln": [0.51, 0.051, 0.21, 0.31, 0.54], "poor830_ln": [0.81, 0.31, 0.51, 0.61, 0.87],
     })})
     files = {"https://datacatalogfiles.worldbank.org/ddh-published/0012345/DR0092191/spid.xlsx": spid, "https://datacatalogfiles.worldbank.org/ddh-published/0012345/DR0052555/gsap.xlsx": gsap}
 
@@ -467,8 +468,8 @@ def test_subnational_poverty_notebooks_run_locally(data_root, monkeypatch):
     stub_http(monkeypatch, fake_get)
     ns = load_shared()
     ns["write_table"](pd.DataFrame({
-        "country_name": ["Togo", "Albania", "Colombia"], "country_code": ["TGO", "ALB", "COL"],
-        "region": ["SSF", "ECS", "LCN"], "income_level": ["LMC", "UMC", "UMC"], "is_aggregate": [False] * 3,
+        "country_name": ["Togo", "Albania", "Colombia", "Yemen"], "country_code": ["TGO", "ALB", "COL", "YEM"],
+        "region": ["SSF", "ECS", "LCN", "MEA"], "income_level": ["LMC", "UMC", "UMC", "LIC"], "is_aggregate": [False] * 4,
     }), "country")
     run_notebook(REPO / "poverty" / "subnational_poverty" / "subnational_poverty_index_extract_transform.py")
     run_notebook(REPO / "poverty" / "subnational_poverty" / "subnational_poverty_index_transform_load.py")
@@ -480,6 +481,9 @@ def test_subnational_poverty_notebooks_run_locally(data_root, monkeypatch):
     assert togo.earliest_year.unique().tolist() == [2018] and togo.latest_year.unique().tolist() == [2024]
     assert gold[gold.country_code == "ALB"].poverty_rate.tolist() == [0.31]  # UMC: the 8.30 line
     assert sorted(gold[gold.country_code == "COL"].region_name) == ["La Guajira", "Narino"]  # 'Guajira' hits an explicit fix (matched on the raw name), 'NARINO' gets Colombia's initcap
+    yemen = gold[gold.country_code == "YEM"].sort_values("year")
+    assert yemen.country_name.unique().tolist() == ["Yemen"]  # the country table's spelling; the region name is left as the sources spell it
+    assert yemen.region_name.unique().tolist() == ["Amanat Al Asimah"] and yemen.poverty_rate.tolist() == [0.08, 0.33]  # LIC: the 3.00 line, from both sources
 
 
 def _square(x0, y0, size=1):
@@ -487,9 +491,10 @@ def _square(x0, y0, size=1):
 
 
 def test_admin_boundaries_notebook_runs_locally(data_root):
-    """Name corrections, the DRC rename, Albania districts unioned into a county, Ghana's new
-    regions into an old one, Moldova raions into a statistical region (a unit outside every
-    region kept as is), and the Ilemi Triangle attributed to both claimants."""
+    """Name corrections, the DRC and Yemen renames (the file's long-form names to the country
+    table's), Albania districts unioned into a county, Ghana's new regions into an old one,
+    Moldova raions into a statistical region (a unit outside every region kept as is), and the
+    Ilemi Triangle attributed to both claimants."""
     from shapely.geometry import shape
     ns = load_shared()
     raw = Path(ns["VOLUME_ROOT_PATH"]) / "auxiliary_data"
@@ -501,6 +506,7 @@ def test_admin_boundaries_notebook_runs_locally(data_root):
     (raw / "admin1geoboundaries" / "World Bank Official Boundaries - Admin 1.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
         feature("Togo", "TGO", "TG", "Kara", _square(0, 0)),
         feature("Democratic Republic of Congo", "COD", "CD", "Kinshasa", _square(10, 0)),
+        feature("Republic of Yemen", "YEM", "RY", "Abyan", _square(15, 0)),  # the file's ISO_A2 for Yemen is RY, kept as is
         feature("Nigeria", "NGA", "NG", "Nassarawa", _square(20, 0)),
         feature("Albania", "ALB", "AL", "Kolonje", _square(30, 0)),   # both map to Korce
         feature("Albania", "ALB", "AL", "Devoll", _square(31, 0)),
@@ -519,12 +525,14 @@ def test_admin_boundaries_notebook_runs_locally(data_root):
     run_notebook(REPO / "geo" / "admin_boundaries_transform_load.py")
 
     r = ns["read_table"]
-    assert len(r("admin1_boundaries_bronze")) == 11
+    assert len(r("admin1_boundaries_bronze")) == 12
     gold = r("admin1_boundaries_gold")
     assert list(gold.columns) == ["country_name", "country_code", "country_code_iso2", "admin1_region", "boundary"]
     by = gold.set_index(["country_name", "admin1_region"])
     assert ("Congo, Dem. Rep.", "Ville Province De Kinshasa") in by.index and ("Nigeria", "Nasarawa") in by.index
-    assert ("Togo", "Kara") in by.index and len(gold) == 8
+    assert ("Yemen", "Abyan") in by.index and "Republic of Yemen" not in gold.country_name.values
+    assert by.loc[("Yemen", "Abyan"), "country_code_iso2"] == "RY"
+    assert ("Togo", "Kara") in by.index and len(gold) == 9
     assert sorted(gold[gold.country_name == "Albania"].admin1_region) == ["Berat", "Korce"]
     assert shape(json.loads(by.loc[("Albania", "Korce"), "boundary"])).area == 2.0  # two unit squares unioned
     assert gold[gold.country_name == "Ghana"].admin1_region.tolist() == ["Brong Ahafo"]
@@ -547,8 +555,9 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     from the corporate table when present, else from the dictionary in the notebook."""
     monkeypatch.setattr(wbgapi.economy, "DataFrame", _wb_economies)
     ns = load_shared()
-    ns["write_table"](pd.DataFrame({"country_name": ["Togo", "Togo"], "country_code": ["TGO", "TGO"], "country_code_iso2": ["TG", "TG"],
-                                    "admin1_region": ["A", "B"], "boundary": [json.dumps(_square(0, 0)), json.dumps(_square(1, 0))]}), "admin1_boundaries_gold")
+    ns["write_table"](pd.DataFrame({"country_name": ["Togo", "Togo", "Yemen"], "country_code": ["TGO", "TGO", "YEM"], "country_code_iso2": ["TG", "TG", "RY"],
+                                    "admin1_region": ["A", "B", "Abyan"], "boundary": [json.dumps(_square(0, 0)), json.dumps(_square(1, 0)), json.dumps(_square(44, 15))]}),
+                     "admin1_boundaries_gold")  # the boundaries notebook's output: Yemen already renamed from the file's "Republic of Yemen"
     run_notebook(REPO / "country.py")  # no corporate table: the fallback
     country = ns["read_table"]("country")
     assert list(country.columns) == ["country_name", "country_code", "longitude", "latitude", "region", "lending_type", "income_level",
@@ -558,7 +567,9 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     assert (togo.country_name, togo.country_code_iso2, togo.income_level, togo.zoom, togo.country_code_iso3) == ("Togo", "TG", "LMC", 5.0, "TGO")
     assert (togo.display_lon, togo.display_lat) == (1.0, 0.5)  # centroid of two unit squares side by side
     assert (togo.currency_code, togo.currency_name) == ("XOF", "C.F.A. Francs BCEAO")
-    assert country.set_index("country_code").loc["YEM"].country_name == "Yemen"  # BOOST's spelling, not the API's "Yemen, Rep."
+    yemen = country.set_index("country_code").loc["YEM"]
+    assert yemen.country_name == "Yemen"  # BOOST's spelling, not the API's "Yemen, Rep."
+    assert (yemen.display_lon, yemen.display_lat, yemen.country_code_iso2, yemen.zoom) == (44.5, 15.5, "RY", 3.0)  # found its boundaries under the same spelling
     world = country.set_index("country_code").loc["WLD"]
     assert world.is_aggregate == True and pd.isna(world.display_lon) and pd.isna(world.currency_code)  # noqa: E712
 
