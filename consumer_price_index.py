@@ -14,8 +14,9 @@
 # Venezuela, never had Argentina or Somalia, and reaches 2025 for 169 countries where WEO
 # has actual 2025 data for 180.
 #
-# - Projections are dropped: every year after the economy's LATEST_ACTUAL_ANNUAL_DATA
-#   attribute, so a series ends at its last actual year.
+# - Projections are kept and flagged: is_projection is true for every year after the
+#   economy's LATEST_ACTUAL_ANNUAL_DATA attribute. WEO projects about five years ahead
+#   and revises the projections each April and October.
 # - WEO publishes each index on the IMF's base year for that economy (Kenya 2000, Togo
 #   2023). Each series is rebased to REBASE_YEAR = 100, WDI's convention, or to its first
 #   year when it starts later (Yemen 2014); base_year says which year is 100.
@@ -37,10 +38,11 @@ if no_latest_actual.any():
           f"{sorted(weo.loc[no_latest_actual, 'country_code'].unique())}")
     weo = weo[~no_latest_actual]
 
-df = weo[weo['year'] <= weo['latest_actual'].map(imf_weo_actual_year)].rename(columns={'value': 'cpi'})
+df = weo.rename(columns={'value': 'cpi'})
+df['is_projection'] = df['year'] > df['latest_actual'].map(imf_weo_actual_year)
 df['is_fiscal_year'] = df['latest_actual'].map(imf_weo_is_fiscal_year)
 df['country_code'] = df['country_code'].replace(IMF_TO_WB_CODES)
-df = df[['country_code', 'year', 'cpi', 'is_fiscal_year']].sort_values(['country_code', 'year'])
+df = df[['country_code', 'year', 'cpi', 'is_fiscal_year', 'is_projection']].sort_values(['country_code', 'year'])
 df
 
 # COMMAND ----------
@@ -51,12 +53,13 @@ first_year = df.groupby('country_code')['year'].transform('min')
 df['base_year'] = first_year.where(~df['country_code'].isin(has_rebase_year), REBASE_YEAR)
 base = df[df['year'] == df['base_year']].set_index('country_code')['cpi']
 assert base.index.is_unique and (base > 0).all(), 'every series needs one positive base value'
+assert not df.loc[df['year'] == df['base_year'], 'is_projection'].any(), 'a series is rebased on an actual year, not a projection'
 df['cpi'] = df['cpi'] / df['country_code'].map(base) * 100
 
 country_df = read_table('country', columns=['country_name', 'country_code', 'is_aggregate'])
 country_df = country_df[country_df['is_aggregate'].ne(True)].drop(columns='is_aggregate')
 df = pd.merge(df, country_df, on='country_code', how='inner')
-df = df[['country_name', 'country_code', 'year', 'cpi', 'base_year', 'is_fiscal_year']].sort_values(['country_name', 'year'], ignore_index=True)
+df = df[['country_name', 'country_code', 'year', 'cpi', 'base_year', 'is_fiscal_year', 'is_projection']].sort_values(['country_name', 'year'], ignore_index=True)
 df
 
 # COMMAND ----------

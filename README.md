@@ -53,7 +53,7 @@ To add more indicators, please open a pull request after you've tested your code
 
 - See [gdp.py](gdp.py) for World Bank API series through `utils.py`'s `wbgapi_fetch`, and
   [consumer_price_index.py](consumer_price_index.py) for IMF World Economic Outlook data through
-  `utils.py`'s `imf_weo_fetch`: one request for every economy, projections dropped by the WEO's
+  `utils.py`'s `imf_weo_fetch`: one request for every economy, projections flagged (`is_projection`) by the WEO's
   latest-actual-year attribute.
 - See [global_data_lab_hdi_extract.py](human_development/global_data_lab_hdi_extract.py) for a source that needs an API token (`GDL_API_TOKEN`: the `DIMEBOOSTKEYVAULT` secret on Databricks, the environment variable of the same name otherwise; get one at [globaldatalab.org](https://globaldatalab.org)).
 - If your source is a single external site (a national stats agency, etc.) rather than a

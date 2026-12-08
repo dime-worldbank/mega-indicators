@@ -623,7 +623,7 @@ def test_imf_weo_fetch_requires_the_latest_actual_attribute(data_root, monkeypat
 
 def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
     """IMF WEO PCPI for every economy in one request: projections (years after the economy's
-    latest actual year) dropped, each series rebased to 2010 = 100 or to its first year,
+    latest actual year) kept and flagged, each series rebased to 2010 = 100 or to its first year,
     fiscal-year reporters flagged, IMF codes mapped to the World Bank's, and only the
     country table's countries kept."""
     ns = load_shared()
@@ -651,17 +651,21 @@ def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
     assert len(calls) == 1 and "IMF.RES/WEO" in calls[0][0] and calls[0][0].endswith("*.PCPI.A")
     assert calls[0][1]["detail"] == "full" and 0 < calls[0][1]["limit"] <= 10000  # the API's page-size ceiling
     out = pd.read_csv(data_root / "prd_mega" / "indicator" / "consumer_price_index.csv")
-    assert list(out.columns) == ["country_name", "country_code", "year", "cpi", "base_year", "is_fiscal_year"]
+    assert list(out.columns) == ["country_name", "country_code", "year", "cpi", "base_year", "is_fiscal_year", "is_projection"]
     assert sorted(out.country_code.unique()) == ["PAK", "TGO", "XKX", "YEM"]
     by = {code: rows.set_index("year") for code, rows in out.groupby("country_code")}
-    assert by["TGO"].index.tolist() == [2009, 2010, 2011, 2025]  # 2026 and 2027 are projections
-    assert by["TGO"].cpi.round(6).tolist() == [95.0, 100.0, 105.0, 150.0]  # 80 in 2010 rebased to 100
+    assert by["TGO"].index.tolist() == [2009, 2010, 2011, 2025, 2026, 2027]
+    assert by["TGO"].is_projection.tolist() == [False, False, False, False, True, True]  # after the latest actual year, 2025
+    assert by["TGO"].cpi.round(6).tolist() == [95.0, 100.0, 105.0, 150.0, 157.5, 162.5]  # 80 in 2010 rebased to 100
     assert by["TGO"].base_year.unique().tolist() == [2010] and not by["TGO"].is_fiscal_year.any()
-    assert by["PAK"].index.tolist() == [2010, 2026] and by["PAK"].cpi.round(6).tolist() == [100.0, 300.0]
+    assert by["PAK"].index.tolist() == [2010, 2026, 2027] and by["PAK"].cpi.round(6).tolist() == [100.0, 300.0, 320.0]
+    assert by["PAK"].is_projection.tolist() == [False, False, True]  # FY2025/26 is "2026", so 2026 is actual
     assert by["PAK"].is_fiscal_year.all()
-    assert by["YEM"].index.tolist() == [2014, 2015, 2025] and by["YEM"].base_year.unique().tolist() == [2014]
-    assert by["YEM"].cpi.round(6).tolist() == [100.0, 122.0, 1609.4]  # no 2010: its first year is the base, values unchanged
+    assert by["YEM"].index.tolist() == [2014, 2015, 2025, 2026] and by["YEM"].base_year.unique().tolist() == [2014]
+    assert by["YEM"].is_projection.tolist() == [False, False, False, True]
+    assert by["YEM"].cpi.round(6).tolist() == [100.0, 122.0, 1609.4, 1689.9]  # no 2010: its first year is the base, values unchanged
     assert by["YEM"].country_name.unique().tolist() == ["Yemen"]  # the country table's spelling (BOOST's), not the IMF's
+    assert not by["XKX"].is_projection.any()
     assert by["XKX"].cpi.round(6).tolist() == [100.0, 150.0] and out[out.country_code == "XKX"].country_name.iloc[0] == "Kosovo"
 
 def test_gdp_then_edu_private_spending_notebooks_chain_locally(data_root, monkeypatch):
