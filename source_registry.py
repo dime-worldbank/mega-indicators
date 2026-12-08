@@ -29,7 +29,7 @@ SOURCES = [
     ('pefa',            'Public Expenditure & Financial Accountability',                               'PEFA Secretariat', 'https://www.pefa.org/assessments/batch-downloads'),
     ('global_data_lab', 'Subnational HDI / Area Database',                                             'Global Data Lab',  'https://globaldatalab.org/shdi/about/'),
     ('uis',                       'Institute for Statistics database',                                 'UNESCO',           'https://uis.unesco.org/'),
-    ('wdi_population',            'World Development Indicators — Total population',                    'World Bank',       'https://data.worldbank.org/indicator/SP.POP.TOTL'),
+    ('wb_population_projections', 'Population Estimates and Projections',                              'World Bank',       'https://databank.worldbank.org/source/population-estimates-and-projections'),
     ('wdi_gdp',                   'World Development Indicators — GDP, national accounts (NY.GDP.*)',   'World Bank',       'https://datatopics.worldbank.org/world-development-indicators/themes/economy.html#production'),
     ('oecd_eag',                  'Education at a Glance (UOE finance)',                               'OECD',             'https://www.oecd.org/en/about/programmes/education-at-a-glance.html'),
     ('wwbi',                      'Worldwide Bureaucracy Indicators',                                  'World Bank',       'https://www.worldbank.org/en/data/interactive/2019/05/21/worldwide-bureaucracy-indicators-dashboard'),

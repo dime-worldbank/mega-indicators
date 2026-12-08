@@ -52,7 +52,7 @@ ALL_COUNTRIES = [
     ('edu_spending',                        'world_bank_icp'),
     ('gdp',                                 'wdi_gdp'),
     ('consumer_price_index',                'imf_weo_cpi'),
-    ('population',                          'wdi_population'),
+    ('population',                          'wb_population_projections'),
     ('health_expenditure',                  'who_nha'),
     ('maternal_mortality_ratio',            'who_mmr'),
     ('public_sector_employment',            'wwbi'),
