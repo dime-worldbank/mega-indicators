@@ -668,6 +668,23 @@ def test_consumer_price_index_notebook_runs_locally(data_root, monkeypatch):
     assert not by["XKX"].is_projection.any()
     assert by["XKX"].cpi.round(6).tolist() == [100.0, 150.0] and out[out.country_code == "XKX"].country_name.iloc[0] == "Kosovo"
 
+def test_pefa_notebook_names_yemen_as_the_dashboard_does(data_root):
+    """pefa_by_pillar is filtered by BOOST's country names, so Yemen is "Yemen" however the
+    PEFA download spells it; the other countries keep their World Bank API names."""
+    ns = load_shared()
+    pis_2011 = {f"PI-{i:02d}": ["B", "C+"] for i in range(1, 29)}
+    ns["write_table"](pd.DataFrame({"Country": ["Yemen", "The Gambia"], "Year": [2008, 2010], "Framework": ["2011 Framework"] * 2,
+                                    **pis_2011}), "pefa_2011_bronze")
+    pis_2016 = {f"PI-{i:02d}": ["A", "D"] for i in range(1, 32)}
+    ns["write_table"](pd.DataFrame({"Country": ["Republic of Yemen", "Togo"], "Year": [2020, 2016], "Framework": ["2016 Framework"] * 2,
+                                    **pis_2016}), "pefa_2016_bronze")
+    run_notebook(REPO / "pefa" / "pefa_transform_load.py")
+    out = ns["read_table"]("pefa_by_pillar")
+    assert sorted(zip(out.country_name, out.year)) == [("Gambia, The", 2010), ("Togo", 2016), ("Yemen", 2008), ("Yemen", 2020)]
+    yemen_2008 = out[(out.country_name == "Yemen") & (out.year == 2008)].iloc[0]
+    assert yemen_2008.pillar1_budget_reliability == 3.0 and pd.isna(yemen_2008.pillar3_asset_liability)  # 2011 has no pillar 3
+
+
 def test_gdp_then_edu_private_spending_notebooks_chain_locally(data_root, monkeypatch):
     """gdp.py (wbgapi + country) writes gdp.csv; education_private_spending.py then
     reads it back through read_table from a sub-directory notebook."""

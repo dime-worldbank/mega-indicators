@@ -49,6 +49,12 @@ COUNTRY_NAME_MAPPING = {
     'Macedonia': 'North Macedonia',
     'Democratic Republic of Congo': 'Congo, Dem. Rep.',
     'The Bahamas': 'Bahamas, The',
+    # BOOST and the dashboard say "Yemen" (country.py overrides the World Bank API's
+    # "Yemen, Rep." too). PEFA's own "Yemen" passes through; the long forms are mapped
+    # in case a download spells it that way.
+    'Yemen, Rep.': 'Yemen',
+    'Republic of Yemen': 'Yemen',
+    'Yemen, Republic of': 'Yemen',
 }
 
 # pefa's bronze/silver tables keep their medallion names.
