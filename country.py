@@ -25,6 +25,7 @@ from shapely.geometry import shape, MultiPolygon, Polygon
 # COMMAND ----------
 
 df = wb.economy.DataFrame()
+df['iso2Code'] = df.index.map(wb.economy.iso2)
 
 # COMMAND ----------
 
@@ -35,6 +36,7 @@ COL_NAME_MAP = {
     "incomeLevel": "income_level",
     "capitalCity": "capital_city",
     "aggregate": "is_aggregate",
+    "iso2Code": "country_code_iso2",
 }
 COL_NAMES = [
     "country_code",
@@ -45,7 +47,8 @@ COL_NAMES = [
     "lending_type",
     "income_level",
     "capital_city",
-    "is_aggregate"
+    "is_aggregate",
+    "country_code_iso2",
 ]
 countries = df.reset_index().rename(columns=COL_NAME_MAP)[COL_NAMES]
 
@@ -91,12 +94,12 @@ def compute_country_centroid(boundaries_list):
     centroid = multi_polygon.centroid
     return (centroid.x, centroid.y)
 
-admin1_boundaries = read_table('admin1_boundaries_gold', columns=['country_name', 'country_code_iso2', 'boundary'])
+admin1_boundaries = read_table('admin1_boundaries_gold', columns=['country_name', 'boundary'])
 if admin1_boundaries.empty:
     raise RuntimeError('admin1_boundaries_gold is empty: run geo/admin_boundaries_transform_load.py first'
                        + (f"; with COUNTRY_NAME={COUNTRY_NAME!r} set, that must be the country's spelling in the boundaries file too" if COUNTRY_NAME else ''))
 centroid_df = (admin1_boundaries.groupby('country_name')
-    .agg(country_code_iso2=('country_code_iso2', 'first'), all_boundaries=('boundary', list))
+    .agg(all_boundaries=('boundary', list))
     .reset_index())
 centroid_df[['display_lon', 'display_lat']] = centroid_df['all_boundaries'].apply(lambda b: pd.Series(compute_country_centroid(b)))
 centroid_df = centroid_df.drop(columns='all_boundaries')
