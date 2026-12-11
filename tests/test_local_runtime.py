@@ -554,6 +554,7 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     """World Bank metadata, the map centroid of the boundaries, the zoom, and the currency
     from the corporate table when present, else from the dictionary in the notebook."""
     monkeypatch.setattr(wbgapi.economy, "DataFrame", _wb_economies)
+    monkeypatch.setattr(wbgapi.economy, "iso2", {"TGO": "TG", "WLD": "1W"}.get)
     ns = load_shared()
     ns["write_table"](pd.DataFrame({"country_name": ["Togo", "Togo", "Yemen"], "country_code": ["TGO", "TGO", "YEM"], "country_code_iso2": ["TG", "TG", "RY"],
                                     "admin1_region": ["A", "B", "Abyan"], "boundary": [json.dumps(_square(0, 0)), json.dumps(_square(1, 0)), json.dumps(_square(44, 15))]}),
@@ -572,6 +573,7 @@ def test_country_notebook_runs_locally(data_root, monkeypatch):
     assert (yemen.display_lon, yemen.display_lat, yemen.country_code_iso2, yemen.zoom) == (44.5, 15.5, "RY", 3.0)  # found its boundaries under the same spelling
     world = country.set_index("country_code").loc["WLD"]
     assert world.is_aggregate == True and pd.isna(world.display_lon) and pd.isna(world.currency_code)  # noqa: E712
+    assert world.country_code_iso2 == "1W"  # from the API, though no boundaries carry it
 
     ns["write_table"](pd.DataFrame({"cntry_code": ["TG", "TG", "TG"], "ccy_src_name": ["Old name", "Other currency", "C.F.A. Francs BCEAO"],
                                     "ccy_src_code": ["XOF", "AAA", "XOF"], "ccy_exch_rate_ref_date": ["2020-01-01", "2024-01-01", "2024-01-01"]}),
